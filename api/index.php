@@ -10,6 +10,7 @@ require_once __DIR__ . '/category-aliases.php';
 require_once __DIR__ . '/telegram.php';
 require_once __DIR__ . '/verified-photo.php';
 require_once __DIR__ . '/bulk-photos.php';
+require_once __DIR__ . '/promo-banners.php';
 
 function category_row(array $value): array {
     return [
@@ -491,6 +492,8 @@ try {
         }
         throw new ApiError('Method not allowed', 405);
     }
+    if ($route === 'banners') { require_method('GET'); send_json(['banners'=>promo_client(promo_read())]); }
+    if ($route === 'admin/banners') send_json(promo_admin($method));
     if ($route === 'catalog') { require_method('GET'); send_json(['products' => get_products(true), 'settings' => get_settings(), 'categories' => get_categories(true)]); }
     if ($route === 'settings') { require_method('GET'); send_json(['settings' => get_settings()]); }
     if ($route === 'products') { require_method('GET'); send_json(['products' => get_products(true)]); }
