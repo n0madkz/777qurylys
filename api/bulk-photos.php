@@ -47,7 +47,7 @@ function bulk_photo_name_matches(string $title,string $brand,string $name): bool
 }
 
 function bulk_photo_step(int $offset): array {
-    if (config_value('BRAVE_SEARCH_API_KEY')==='' && (config_value('GOOGLE_SEARCH_API_KEY')==='' || config_value('GOOGLE_SEARCH_ENGINE_ID')==='')) throw new ApiError('Добавьте BRAVE_SEARCH_API_KEY в приватный файл .777qurylys.env на сервере. Существующие фото сохранены.',503);
+    if (!photo_search_configured()) throw new ApiError('Добавьте SERPER_API_KEY в приватный файл .777qurylys.env на сервере. Существующие фото сохранены.',503);
     // One product must finish well before the web server's 60-second limit.
     $offset=max(0,$offset);$deadline=time()+30;
     $rows=supabase_json('GET',rest_path('products','?select=*&order=id.asc&limit=1&offset='.$offset));

@@ -11,7 +11,53 @@ function photo_public_url(string $url): bool {
 function photo_signature(string $url, int $expires): string {
     return hash_hmac('sha256', $expires . "\n" . $url, supabase_key());
 }
-function photo_search(string $query): array {
+function photo_search_configured(): bool {
+    return config_value('SERPER_API_KEY')!=='' || config_value('BRAVE_SEARCH_API_KEY')!==''
+        || (config_value('GOOGLE_SEARCH_API_KEY')!=='' && config_value('GOOGLE_SEARCH_ENGINE_ID')!=='');
+}
+/** Serper is used first; Brave or Google takes over when its credits run out. */
+function photo_search(string $query, ?callable $serper=null): array {
+    if (config_value('SERPER_API_KEY')==='') return photo_search_fallback($query);
+    try { return serper_photo_search($query,$serper); }
+    catch (ApiError $error) {
+        $hasFallback=config_value('BRAVE_SEARCH_API_KEY')!=='' || (config_value('GOOGLE_SEARCH_API_KEY')!=='' && config_value('GOOGLE_SEARCH_ENGINE_ID')!=='');
+        if ($error->httpStatus!==429 || !$hasFallback) throw $error;
+        try { return photo_search_fallback($query); }
+        catch (ApiError $second) { throw new ApiError($error->getMessage().' Запасной поиск: '.$second->getMessage(),$second->httpStatus); }
+    }
+}
+
+function serper_photo_search(string $query, ?callable $send=null): array {
+    $query=text_value($query,350);
+    if ($query==='') throw new ApiError('Введите название товара',400);
+    $send??=function(string $body): array {
+        if (!function_exists('curl_init')) throw new ApiError('Для поиска требуется PHP cURL.',503);
+        $curl=curl_init('https://google.serper.dev/images');
+        curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>15,
+            CURLOPT_HTTPHEADER=>['Content-Type: application/json','X-API-KEY: '.config_value('SERPER_API_KEY')]]);
+        $answer=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
+        return [$status,(string)$answer];
+    };
+    // Ten results cost one credit.
+    [$status,$answer]=$send(json_encode(['q'=>$query,'gl'=>'kz','hl'=>'ru','num'=>10],JSON_UNESCAPED_UNICODE));
+    $data=json_decode($answer,true);$message=is_array($data)&&is_string($data['message']??null)?$data['message']:'';
+    if ($status===402 || stripos($message,'credit')!==false) throw new ApiError('Запросы Serper закончились. Пополните их в кабинете serper.dev.',429);
+    if (in_array($status,[401,403],true)) throw new ApiError('Serper не принял ключ. Проверьте SERPER_API_KEY на сервере.',503);
+    if ($status===429) throw new ApiError('Serper ограничил частоту запросов (код 429).',429);
+    if ($status!==200) throw new ApiError('Поиск Serper не ответил (код '.$status.').',502);
+    if (!is_array($data) || !is_array($data['images']??null)) throw new ApiError('Некорректный ответ Serper',502);
+    $results=[];$expires=time()+900;
+    foreach (array_slice($data['images'],0,12) as $item) {
+        if (!is_array($item)) continue;
+        $url=(string)($item['imageUrl']??'');$page=(string)($item['link']??'');$thumbnail=(string)($item['thumbnailUrl']??'');
+        if (!photo_public_url($url) || !photo_public_url($page) || !photo_public_url($thumbnail)) continue;
+        $results[]=['url'=>$url,'page'=>$page,'thumbnail'=>$thumbnail,'title'=>text_value($item['title']??'Фото товара',200),
+            'source'=>(string)parse_url($page,PHP_URL_HOST),'expires'=>$expires,'signature'=>photo_signature($url,$expires)];
+    }
+    return ['results'=>$results];
+}
+
+function photo_search_fallback(string $query): array {
     if (config_value('BRAVE_SEARCH_API_KEY')==='' && config_value('GOOGLE_SEARCH_API_KEY')!=='' && config_value('GOOGLE_SEARCH_ENGINE_ID')!=='') return google_photo_search($query);
     $key = config_value('BRAVE_SEARCH_API_KEY');
     if ($key === '') throw new ApiError('Поиск внутри админки пока не подключён. Можно открыть поиск в интернете ниже.', 503);
