@@ -105,6 +105,8 @@ function bulk_photo_step(int $offset): array {
         unset($metadata['thumbnail']);
         $patch+=['image_path'=>$path,'image_alt'=>$row['name']];
     }
+    // Brands are no longer scanned separately; a recognised one is saved along the way.
+    if ($brand!=='' && product_brand_is_empty($fresh[0]['brand']??'')) $patch['brand']=$brand;
     $patch['metadata']=json_object_value($metadata);
     $result['photo']=$picked!==null;$result['specs']=$specs?count($specs['specs']):0;
     if ($picked || $specs) $result['status']='saved';
