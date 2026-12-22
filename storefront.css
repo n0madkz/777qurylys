@@ -117,3 +117,5 @@
 @media(max-width:480px){.site-header:has(.language-switcher) .brand__signature{display:none}}
 @media(prefers-reduced-motion:reduce){.catalog-tree-branch>summary::before,.catalog-dropdown summary::before{transition:none}}
 @media(max-width:900px){.site-header .main-nav.is-mobile{top:calc(100% + 6px);white-space:normal}.site-header .main-nav.is-mobile>a{padding:6px 0;font-size:16px}}
+[data-load-more][hidden]{display:none}
+[data-load-more][aria-busy]{opacity:.55;cursor:progress}

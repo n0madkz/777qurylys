@@ -13,6 +13,8 @@
   let catalogCategories = [];
   let catalogState = "loading";
   let fullCatalogLoaded=false, fullCatalogPromise=null;
+  const pageSize=8;let visibleCount=pageSize, shownFor="";
+  const moreButton=document.querySelector("[data-load-more]");
   const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>'"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const nameFor = (product, locale) => {
     if (typeof product.name === "string" && product.name.trim()) return product.name;
@@ -96,8 +98,11 @@
     const locale = typeof lang === "string" ? lang : "ru";
     const query = (search && search.value ? search.value : "").trim().toLowerCase();
     if((query||activeFilter!=='all')&&!fullCatalogLoaded){loadFullCatalog();return;}
+    // A new search or filter starts again from the first cards.
+    const view=activeFilter+"|"+query;if(view!==shownFor){shownFor=view;visibleCount=pageSize;}
     const matched = products.filter(product => isProductActive(product) && categoryMatches(product, activeFilter) && (nameFor(product, locale) + " " + brandFor(product)).toLowerCase().includes(query));
-    const shown = matched.slice(0, 8);
+    const shown = matched.slice(0, visibleCount);
+    if(moreButton)moreButton.hidden=fullCatalogLoaded&&matched.length<=visibleCount;
     grid.innerHTML = shown.map(product => productCard(product, locale)).join("") || '<div class="empty-state" style="grid-column:1/-1"><b>Ничего не найдено</b><p>Попробуйте изменить запрос.</p></div>';
     grid.querySelectorAll("[data-add]").forEach(button => button.onclick = () => {
       const id = button.dataset.add;
@@ -165,6 +170,21 @@
       if(!Array.isArray(data.products))throw Error();fullCatalogLoaded=true;acceptProducts(data.products);
     }).catch(()=>{fullCatalogPromise=null;catalogState='error';renderHomeProducts();});
   }
+  async function showMore(){
+    // Keep the current cards on screen while the rest of the catalogue loads.
+    if(!fullCatalogLoaded){
+      moreButton.disabled=true;moreButton.setAttribute('aria-busy','true');
+      try{
+        const response=await fetch('/api/products');if(!response.ok)throw Error();
+        const data=await response.json();if(!Array.isArray(data.products))throw Error();
+        fullCatalogLoaded=true;visibleCount+=pageSize;acceptProducts(data.products);
+      }catch(_){if(typeof window.showToast==='function')window.showToast('Не удалось загрузить товары. Попробуйте ещё раз.');}
+      finally{moreButton.disabled=false;moreButton.removeAttribute('aria-busy');}
+      return;
+    }
+    visibleCount+=pageSize;renderHomeProducts();
+  }
+  if(moreButton)moreButton.onclick=showMore;
   function acceptCategories(value){if(!Array.isArray(value))return;catalogCategories=value;if(catalogState==='ready')renderHomeProducts();}
   const cache=window.StoreCategoryCache;
   if(cache){acceptCategories(cache.data);cache.ready.then(acceptCategories);cache.subscribe(acceptCategories);}

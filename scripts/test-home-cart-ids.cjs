@@ -9,7 +9,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
   const product={id:'onec-0686d986-6c8a-11f1-aee4-a0ad9f27f6e2',name:'Ceresit',active:true};
   const context={
     products:[],activeFilter:'all',lang:'ru',renderProducts(){},
-    document:{readyState:'complete',querySelectorAll:()=>[],getElementById:id=>id==='productGrid'?grid:null,dispatchEvent(){}},
+    document:{readyState:'complete',querySelectorAll:()=>[],querySelector:()=>null,getElementById:id=>id==='productGrid'?grid:null,dispatchEvent(){}},
     window:{addEventListener(){}},localStorage:{getItem:()=>stored,setItem:(key,value)=>{stored=value;}},
     CustomEvent:class{},fetch:async url=>({ok:true,json:async()=>url.includes('products')?{products:[product]}:{categories:[]}})
   };
