@@ -1,13 +1,13 @@
 (() => {
   const panel=document.querySelector('[data-panel="products"]');if(!panel)return;
   const box=document.createElement('section');box.className='admin-form';
-  const title=document.createElement('h3');title.textContent='Бренды и автозагрузка фотографий';
+  const title=document.createElement('h3');title.textContent='Автозаполнение: бренды, фото и характеристики';
   const status=document.createElement('p');status.setAttribute('role','status');
-  const info=document.createElement('p');info.textContent='Фото подбираются по бренду и модели. Без бренда или артикула — по полному названию, размерам, цвету и фасовке. При недостаточном совпадении товар пропускается. Ваши фото сохраняются. Оставьте админку открытой.';
+  const info=document.createElement('p');info.textContent='Фото и характеристики ищутся в интернете по названию товара. Размер, цвет, фасовка и артикул должны совпасть, иначе товар пропускается. Заполненные вами фото и характеристики не меняются. Оставьте админку открытой.';
   box.append(title,info,status);panel.append(box);
-  const key='777-bulk-photos-offset-v4';
+  const key='777-bulk-photos-offset-v5-specs';
   let offset=Number(sessionStorage.getItem(key))||0, failures=0;
-  let brandOffset=0, brandUpdated=0, brandUnknown=0, brandSummary='', photosSaved=0, photosSkipped=0;
+  let brandOffset=0, brandUpdated=0, brandUnknown=0, brandSummary='', photosSaved=0, specsSaved=0, photosSkipped=0;
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function request(route,body){
     while(true){
@@ -42,10 +42,10 @@
       document.dispatchEvent(new CustomEvent('product-brands-updated'));
       while(true){
         const data=await request('bulk-photos',{offset});
-        if(data.done){sessionStorage.removeItem(key);status.textContent=brandSummary+'Фотографии: загружено за этот запуск '+photosSaved+', пропущено '+photosSkipped+'. Проверка завершена. Обновите таблицу товаров.';return;}
+        if(data.done){sessionStorage.removeItem(key);status.textContent=brandSummary+'За этот запуск: фото '+photosSaved+', характеристики у '+specsSaved+' товаров, пропущено '+photosSkipped+'. Проверка завершена. Обновите таблицу товаров.';return;}
         offset=data.next;sessionStorage.setItem(key,String(offset));
-        if(data.status==='saved')photosSaved++;else photosSkipped++;
-        status.textContent='Этап 2 из 2 — фотографии. Проверено товаров: '+offset+'. Загружено фото за этот запуск: '+photosSaved+'. Пропущено: '+photosSkipped+'. '+data.name+' — '+data.reason;
+        if(data.photo)photosSaved++;if(data.specs)specsSaved++;if(data.status!=='saved')photosSkipped++;
+        status.textContent='Этап 2 из 2 — фото и характеристики. Проверено товаров: '+offset+'. За этот запуск: фото '+photosSaved+', характеристики у '+specsSaved+' товаров. Пропущено: '+photosSkipped+'. '+data.name+' — '+data.reason;
         await pause(data.status==='saved'?1500:700);
       }
     }catch(error){status.textContent=brandSummary+error.message;status.className='form-status is-error';}

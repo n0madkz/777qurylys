@@ -9,6 +9,7 @@ require_once __DIR__ . '/news.php';
 require_once __DIR__ . '/category-aliases.php';
 require_once __DIR__ . '/telegram.php';
 require_once __DIR__ . '/verified-photo.php';
+require_once __DIR__ . '/product-specs.php';
 require_once __DIR__ . '/bulk-photos.php';
 require_once __DIR__ . '/promo-banners.php';
 require_once __DIR__ . '/public-catalog.php';

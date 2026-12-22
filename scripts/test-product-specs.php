@@ -1,0 +1,37 @@
+<?php
+declare(strict_types=1);
+class ApiError extends RuntimeException{public function __construct(string $m,public int $httpStatus=400){parent::__construct($m);}}
+require dirname(__DIR__).'/api/photo-search.php';require dirname(__DIR__).'/api/bulk-photos.php';require dirname(__DIR__).'/api/product-specs.php';
+function check_specs(bool $ok,string $m):void{if(!$ok)throw new RuntimeException($m);}
+$brush='Кисть малярная филеночная дерев.ручка 10мм Ремоколор 01-8-910';
+check_specs(specs_page_matches('Кисть филеночная 10 мм РемоКолор 01-8-910','Ремоколор',$brush),'article');
+check_specs(!specs_page_matches('Кисть филеночная 5мм РемоКолор 01-8-910','Ремоколор',$brush),'size conflict');
+check_specs(!specs_page_matches('Кисть 10мм РемоКолор 01-8-9100','Ремоколор',$brush),'longer article');
+$paint='Эмаль ПФ-115 STATUS красная 0,8кг';
+check_specs(specs_page_matches('Эмаль ПФ-115 РАДУГА STATUS красная 0,8 кг','STATUS',$paint),'paint');
+foreach(['Эмаль ПФ-115 STATUS желтая 0,8кг','Эмаль ПФ-115 STATUS красная 1,8кг','Эмаль ПФ-115 красная 0,8кг','Эмали STATUS'] as $h)check_specs(!specs_page_matches($h,'STATUS',$paint),$h);
+check_specs(!specs_page_matches('Автоматический выключатель 2P 63A BA47-63 EKF','EKF','Автоматический выключатель 2P 40A BA47-63 EKF'),'rating');
+$html='<title>x</title><h1>'.$paint.'</h1><script type="application/ld+json">{"@type":"Product","additionalProperty":[{"name":"Тип","value":"Эмаль"}]}</script><table><tr><td>Цвет:</td><td>Красный</td></tr><tr><td>Понедельник</td><td>09:00 - 18:00</td></tr><tr><td>Тип доставки</td><td>курьер</td></tr><tr><td>Вес</td><td>450 руб.</td></tr></table><dl><dt>Расход</dt><dd>100&ndash;180 г/м2</dd></dl><ul class="product-props"><li><span>Объем</span><span>0,8 л</span></li></ul>';
+$page=specs_from_html($html);
+check_specs(array_column($page['specs'],'value','label')===['Тип'=>'Эмаль','Цвет'=>'Красный','Расход'=>'100–180 г/м2','Объем'=>'0,8 л'],json_encode($page,JSON_UNESCAPED_UNICODE));
+check_specs(specs_find(['https://a/'],'STATUS',$paint,fn()=>$html)['page']==='https://a/','found');
+check_specs(specs_find(['https://a/'],'STATUS',$paint,fn()=>str_replace('Красный','Синий',$html))===null,'colour conflict');
+
+$wrench='Ключ рожковый 19*22мм CrV Сибртех 14329';
+$found=specs_find(['https://a/'],'Сибртех',$wrench,fn()=>'<h1>'.$wrench.'</h1><table><tr><td>Размер 1, мм</td><td>17</td></tr><tr><td>Размер 2, мм</td><td>19</td></tr><tr><td>Размер</td><td>19х22</td></tr><tr><td>Форма</td><td>прямой</td></tr><tr><td>Длина в упаковке, мм</td><td>180</td></tr><tr><td>Бренд РАДУГА</td><td>6 шт</td></tr></table>');
+check_specs(array_column($found['specs'],'label')===['Размер','Форма'],'foreign size and packaging');
+
+// The whole step against an in-memory product.
+function config_value(string $k):string{return $k==='BRAVE_SEARCH_API_KEY'?'test':'';}
+function text_value(mixed $v,int $l=3000):string{return mb_substr(trim((string)$v),0,$l);}
+function json_value(mixed $v,array $f=[]):array{return is_array($v)?$v:$f;}
+function json_object_value(mixed $v):object{return (object)$v;}
+function rest_path(string $t,string $q=''):string{return $t.$q;}
+function product_brand_is_empty(mixed $v):bool{return trim((string)$v)==='';}
+function product_brand_from_name(string $n):string{return '';}
+function supabase_json(string $m,string $p,mixed $body=null,array $h=[]):mixed{global $row,$patches;if($m==='GET')return [$row];$patches[]=[$p,$body];return [];}
+$patches=[];$row=['id'=>'1','name'=>$paint,'brand'=>'STATUS','sku'=>'','image_path'=>'own.jpg','specifications'=>[['label'=>'Вес','value'=>'1']],'metadata'=>[]];
+check_specs(bulk_photo_step(0)['status']==='skipped'&&!$patches,'filled product untouched');
+$row['specifications']=[];$row['metadata']=['auto_specs_check'=>['identity'=>hash('sha256',$paint),'at'=>gmdate('c')]];
+check_specs(bulk_photo_step(0)['reason']==='Уже проверен недавно'&&!$patches,'recent check must not spend a search');
+echo "PASS: page identity, property filtering, conflicts, and preservation of filled products.\n";

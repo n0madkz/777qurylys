@@ -54,15 +54,22 @@ function bulk_photo_step(int $offset): array {
     $row=$rows[0];$brand=trim((string)($row['brand']??''));
     if (product_brand_is_empty($brand)) $brand=product_brand_from_name((string)$row['name']);
     $result=['done'=>false,'next'=>$offset+1,'name'=>$row['name'],'status'=>'skipped'];
-    if (!empty($row['image_path'])) { $result['reason']='Фото уже есть';return $result; }
+    $needPhoto=empty($row['image_path']);$needSpecs=empty($row['specifications']);
+    if (!$needPhoto && !$needSpecs) { $result['reason']='Фото и характеристики уже есть';return $result; }
     $model=bulk_photo_model($row);
+    // Too little in the name to recognise the product on any page.
     if ($brand==='' && !bulk_photo_name_matches((string)$row['name'],'',(string)$row['name'])) { $result['reason']='Слишком общее название: недостаточно характеристик для выбора фото';return $result; }
     $identity=$model!==''?$model:'name:'.hash('sha256',(string)$row['name']);
     $metadata=json_value($row['metadata']??[]);
-    if (($metadata['auto_photo_check']['identity']??$metadata['auto_photo_check']['model']??'')===$identity && strtotime($metadata['auto_photo_check']['at']??'1970-01-01')>time()-7*86400) { $result['reason']='Уже проверен за последние 7 дней';return $result; }
-    $found=photo_search($brand.' '.$model.' '.$row['name']);
-    $picked=null;
-    foreach($found['results'] as $item) {
+    if (($metadata['auto_photo_check']['identity']??$metadata['auto_photo_check']['model']??'')===$identity && strtotime($metadata['auto_photo_check']['at']??'1970-01-01')>time()-7*86400) $needPhoto=false;
+    $specsIdentity=hash('sha256',(string)$row['name']);
+    if (($metadata['auto_specs_check']['identity']??'')===$specsIdentity && strtotime($metadata['auto_specs_check']['at']??'1970-01-01')>time()-30*86400) $needSpecs=false;
+    if (!$needPhoto && !$needSpecs) { $result['reason']='Уже проверен недавно';return $result; }
+    $picked=null;$specs=null;$found=['results'=>[]];
+    // The page that supplied the photo is tried first and costs no search request.
+    if ($needSpecs && !empty($metadata['photo_source']['page'])) $specs=specs_find([(string)$metadata['photo_source']['page']],$brand,(string)$row['name']);
+    if ($needPhoto || !$specs) $found=photo_search((string)$row['name']);
+    if ($needPhoto) foreach($found['results'] as $item) {
         $matches=$model!=='' && $brand!==''?bulk_photo_matches($item['title'],$brand,$model):bulk_photo_name_matches($item['title'],$brand,(string)$row['name']);
         if (!$matches) continue;
         if ($model!=='' && preg_match('/краск|эмал|грунт|затирк/iu',(string)$row['name']) && !bulk_photo_name_matches($item['title'],$brand,(string)$row['name'])) continue;
@@ -71,22 +78,36 @@ function bulk_photo_step(int $offset): array {
         try { $image=photo_fetch_image($item['url']);$picked=$item;break; }
         catch(ApiError $error) { if ($error->httpStatus!==422) throw $error; }
     }
+    if ($needSpecs && !$specs) {
+        // Pages whose title already resembles the product go first.
+        $score=fn($item)=>count(array_intersect(bulk_photo_name_words((string)$row['name']),bulk_photo_name_words($item['title'])))+count(array_intersect(specs_numbers((string)$row['name']),specs_numbers($item['title'])));
+        $candidates=$found['results'];usort($candidates,fn($a,$b)=>$score($b)<=>$score($a));
+        $specs=specs_find(array_merge($picked?[$picked['page']]:[],array_column($candidates,'page')),$brand,(string)$row['name']);
+    }
     // Re-read the row to preserve edits made while the search was running.
     $fresh=supabase_json('GET',rest_path('products','?id=eq.'.rawurlencode((string)$row['id']).'&select=*&limit=1'));
-    if (!$fresh || !empty($fresh[0]['image_path']) || $fresh[0]['name']!==$row['name'] || $fresh[0]['brand']!==$row['brand']) { $result['reason']='Карточка изменилась во время поиска';return $result; }
+    if (!$fresh || ($needPhoto && !empty($fresh[0]['image_path'])) || $fresh[0]['name']!==$row['name'] || $fresh[0]['brand']!==$row['brand']) { $result['reason']='Карточка изменилась во время поиска';return $result; }
     $metadata=json_value($fresh[0]['metadata']??[]);
-    $metadata['auto_photo_check']=['model'=>$model,'identity'=>$identity,'at'=>gmdate('c'),'matched'=>$picked!==null];
-    $patch=['metadata'=>json_object_value($metadata)];
+    if ($needPhoto) $metadata['auto_photo_check']=['model'=>$model,'identity'=>$identity,'at'=>gmdate('c'),'matched'=>$picked!==null];
+    $patch=[];
+    // Specifications entered by hand meanwhile always win.
+    if ($needSpecs && empty($fresh[0]['specifications'])) {
+        $metadata['auto_specs_check']=['identity'=>$specsIdentity,'at'=>gmdate('c'),'matched'=>$specs!==null];
+        if ($specs) { $patch['specifications']=$specs['specs'];$metadata['specs_source']=['page'=>$specs['page'],'verified_at'=>gmdate('c')]; }
+    } else $specs=null;
     if ($picked) {
         $extension=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$image['mime']];
         $path='auto/'.hash('sha256',(string)$row['id'].'|'.$picked['url']).'.'.$extension;
         storage_upload('product-images',$path,$image['bytes'],$image['mime']);
         $metadata['photo_source']=['page'=>$picked['page'],'image'=>$picked['url'],'brand'=>$brand,'model'=>$model,'verified_at'=>gmdate('c'),'method'=>$brand===''?'full-name-specification-match':($model!==''?'brand-model-match':'brand-full-name-match')];
         unset($metadata['thumbnail']);
-        $patch=['image_path'=>$path,'image_alt'=>$row['name'],'metadata'=>json_object_value($metadata)];
-        $result['status']='saved';$result['reason']='Фото загружено';
-    } else $result['reason']=$model!==''?'Совпадение модели и фасовки не найдено':'Не найдено совпадение названия, характеристик и фасовки';
+        $patch+=['image_path'=>$path,'image_alt'=>$row['name']];
+    }
+    $patch['metadata']=json_object_value($metadata);
+    $result['photo']=$picked!==null;$result['specs']=$specs?count($specs['specs']):0;
+    if ($picked || $specs) $result['status']='saved';
+    $result['reason']=implode(', ',array_filter([$needPhoto?($picked?'фото загружено':'точное фото не найдено'):'',$needSpecs?($specs?'характеристик: '.$result['specs']:'точные характеристики не найдены'):'']));
     // Conditional write prevents a new manually selected image being overwritten.
-    supabase_json('PATCH',rest_path('products','?id=eq.'.rawurlencode((string)$row['id']).'&or=(image_path.is.null,image_path.eq.)'),$patch,['Prefer: return=minimal']);
+    supabase_json('PATCH',rest_path('products','?id=eq.'.rawurlencode((string)$row['id']).($picked?'&or=(image_path.is.null,image_path.eq.)':'')),$patch,['Prefer: return=minimal']);
     return $result;
 }
