@@ -48,7 +48,8 @@ function bulk_photo_name_matches(string $title,string $brand,string $name): bool
 
 function bulk_photo_step(int $offset): array {
     if (config_value('BRAVE_SEARCH_API_KEY')==='' && (config_value('GOOGLE_SEARCH_API_KEY')==='' || config_value('GOOGLE_SEARCH_ENGINE_ID')==='')) throw new ApiError('Добавьте BRAVE_SEARCH_API_KEY в приватный файл .777qurylys.env на сервере. Существующие фото сохранены.',503);
-    $offset=max(0,$offset);
+    // One product must finish well before the web server's 60-second limit.
+    $offset=max(0,$offset);$deadline=time()+30;
     $rows=supabase_json('GET',rest_path('products','?select=*&order=id.asc&limit=1&offset='.$offset));
     if (!$rows) return ['done'=>true,'next'=>$offset,'message'=>'Проверка каталога завершена'];
     $row=$rows[0];$brand=trim((string)($row['brand']??''));
@@ -70,19 +71,20 @@ function bulk_photo_step(int $offset): array {
     if ($needSpecs && !empty($metadata['photo_source']['page'])) $specs=specs_find([(string)$metadata['photo_source']['page']],$brand,(string)$row['name']);
     if ($needPhoto || !$specs) $found=photo_search((string)$row['name']);
     if ($needPhoto) foreach($found['results'] as $item) {
+        if (time()>=$deadline) break;
         $matches=$model!=='' && $brand!==''?bulk_photo_matches($item['title'],$brand,$model):bulk_photo_name_matches($item['title'],$brand,(string)$row['name']);
         if (!$matches) continue;
         if ($model!=='' && preg_match('/краск|эмал|грунт|затирк/iu',(string)$row['name']) && !bulk_photo_name_matches($item['title'],$brand,(string)$row['name'])) continue;
         // Never substitute another pack size, even when the model is identical.
         if(array_diff(bulk_photo_measures((string)$row['name']),bulk_photo_measures($item['title'])))continue;
-        try { $image=photo_fetch_image($item['url']);$picked=$item;break; }
+        try { $image=photo_fetch_image($item['url'],10);$picked=$item;break; }
         catch(ApiError $error) { if ($error->httpStatus!==422) throw $error; }
     }
     if ($needSpecs && !$specs) {
         // Pages whose title already resembles the product go first.
         $score=fn($item)=>count(array_intersect(bulk_photo_name_words((string)$row['name']),bulk_photo_name_words($item['title'])))+count(array_intersect(specs_numbers((string)$row['name']),specs_numbers($item['title'])));
         $candidates=$found['results'];usort($candidates,fn($a,$b)=>$score($b)<=>$score($a));
-        $specs=specs_find(array_merge($picked?[$picked['page']]:[],array_column($candidates,'page')),$brand,(string)$row['name']);
+        $specs=specs_find(array_merge($picked?[$picked['page']]:[],array_column($candidates,'page')),$brand,(string)$row['name'],null,$deadline);
     }
     // Re-read the row to preserve edits made while the search was running.
     $fresh=supabase_json('GET',rest_path('products','?id=eq.'.rawurlencode((string)$row['id']).'&select=*&limit=1'));

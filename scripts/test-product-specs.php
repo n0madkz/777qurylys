@@ -34,4 +34,6 @@ $patches=[];$row=['id'=>'1','name'=>$paint,'brand'=>'STATUS','sku'=>'','image_pa
 check_specs(bulk_photo_step(0)['status']==='skipped'&&!$patches,'filled product untouched');
 $row['specifications']=[];$row['metadata']=['auto_specs_check'=>['identity'=>hash('sha256',$paint),'at'=>gmdate('c')]];
 check_specs(bulk_photo_step(0)['reason']==='Уже проверен недавно'&&!$patches,'recent check must not spend a search');
+check_specs(specs_from_html('<script type="application/ld+json">{"@graph":"x"}</script><h1>a</h1>')['specs']===[],'odd JSON-LD');
+check_specs(specs_find(['https://bad/','https://a/'],'STATUS',$paint,fn($u)=>$u==='https://bad/'?throw new RuntimeException('x'):$html)['page']==='https://a/','broken page skipped');
 echo "PASS: page identity, property filtering, conflicts, and preservation of filled products.\n";

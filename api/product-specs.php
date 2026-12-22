@@ -78,7 +78,7 @@ function specs_from_html(string $html): array {
     $title=$xpath->query('//title')->item(0);if($title)$headings[]=specs_clean($title->textContent);
     foreach($xpath->query('//script[contains(@type,"ld+json")]') as $script){
         $data=json_decode($script->textContent,true);if(!is_array($data))continue;
-        foreach(array_merge([$data],array_is_list($data)?$data:[],$data['@graph']??[]) as $node)
+        foreach(array_merge([$data],array_is_list($data)?$data:[],is_array($data['@graph']??null)?$data['@graph']:[]) as $node)
             if(is_array($node) && ($node['@type']??'')==='Product')
                 foreach((array)($node['additionalProperty']??[]) as $property)
                     if(is_array($property)&&is_scalar($property['name']??null)&&is_scalar($property['value']??null))$add((string)$property['name'],(string)$property['value']);
@@ -97,7 +97,9 @@ function specs_from_html(string $html): array {
 /** Public HTTPS pages only, with the same address checks as the photo loader. */
 function specs_fetch_page(string $url,int $timeout=8): string {
     if(!function_exists('curl_init'))return '';
+    $deadline=time()+$timeout;
     for($hop=0;$hop<3;$hop++){
+        $timeout=$deadline-time();if($timeout<1)return '';
         if(!photo_public_url($url))return '';
         $host=(string)parse_url($url,PHP_URL_HOST);
         $addresses=filter_var($host,FILTER_VALIDATE_IP)?[$host]:(gethostbynamel($host)?:[]);
@@ -107,7 +109,7 @@ function specs_fetch_page(string $url,int $timeout=8): string {
         curl_setopt_array($curl,[CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>$timeout,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_PROXY=>'',
             CURLOPT_RESOLVE=>[$host.':443:'.$addresses[0]],CURLOPT_ENCODING=>'',CURLOPT_HTTPHEADER=>['Accept: text/html','Accept-Language: ru'],
             CURLOPT_USERAGENT=>'777qurylys product photo importer',
-            CURLOPT_WRITEFUNCTION=>function($handle,string $chunk) use(&$bytes):int{if(strlen($bytes)+strlen($chunk)>3*1024*1024)return 0;$bytes.=$chunk;return strlen($chunk);}]);
+            CURLOPT_WRITEFUNCTION=>function($handle,string $chunk) use(&$bytes):int{if(strlen($bytes)+strlen($chunk)>2*1024*1024)return 0;$bytes.=$chunk;return strlen($chunk);}]);
         $ok=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);$type=(string)curl_getinfo($curl,CURLINFO_CONTENT_TYPE);$next=(string)curl_getinfo($curl,CURLINFO_REDIRECT_URL);curl_close($curl);
         if(in_array($status,[301,302,303,307,308],true)&&$next!==''){$url=$next;continue;}
         return $ok!==false&&$status===200&&($type===''||stripos($type,'html')!==false)?specs_utf8($bytes,$type):'';
@@ -116,11 +118,13 @@ function specs_fetch_page(string $url,int $timeout=8): string {
 }
 
 /** Reads pages in order and returns the first one that is certainly this product. */
-function specs_find(array $pages,string $brand,string $name,?callable $fetch=null): ?array {
-    $fetch??=specs_fetch_page(...);$deadline=time()+18;
+function specs_find(array $pages,string $brand,string $name,?callable $fetch=null,?int $deadline=null): ?array {
+    $fetch??=specs_fetch_page(...);$deadline=min($deadline??PHP_INT_MAX,time()+18);
     foreach(array_slice(array_values(array_unique($pages)),0,4) as $url){
         if(time()>=$deadline)break;
-        $page=specs_from_html($fetch($url));$colours=specs_colours($name);
+        // A malformed foreign page must never stop the whole catalogue.
+        try{$page=specs_from_html($fetch($url));}catch(Throwable $error){error_log('[777 specs] '.$url.' '.$error->getMessage());continue;}
+        $colours=specs_colours($name);
         if(count($page['specs'])<2)continue;
         // The visible heading is decisive; the browser title is used without it.
         if(!specs_page_matches($page['headings'][0]??'',$brand,$name))continue;

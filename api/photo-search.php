@@ -31,9 +31,10 @@ function photo_search(string $query): array {
         $body=@file_get_contents($url,false,$context);
         $status=response_status($http_response_header ?? []);
     }
+    if ($status === 402) throw new ApiError('Brave сообщает, что оплаченные запросы закончились (код 402). Пополните баланс или тариф в кабинете Brave.', 429);
     if (in_array($status,[401,403,422],true)) throw new ApiError('Brave не принял ключ или Images Search недоступен в вашем тарифе. Проверьте BRAVE_SEARCH_API_KEY на сервере.',503);
-    if ($status === 429) throw new ApiError('Достигнут лимит поиска. Попробуйте позже.', 429);
-    if ($status !== 200 || $body === false) throw new ApiError('Сервис поиска недоступен. Проверьте подключение и тариф API.', 502);
+    if ($status === 429) throw new ApiError('Brave ограничил поиск (код 429): закончился лимит запросов тарифа или запросы идут слишком часто.', 429);
+    if ($status !== 200 || $body === false) throw new ApiError('Поиск Brave не ответил (код '.(int)$status.'). Проверьте подключение и тариф API.', 502);
     $data = json_decode($body, true);
     if (!is_array($data) || !isset($data['results']) || !is_array($data['results'])) throw new ApiError('Некорректный ответ поиска', 502);
     $results = []; $expires = time() + 900;
@@ -82,7 +83,7 @@ function photo_download(array $body): never {
     header('X-Content-Type-Options: nosniff'); echo $photo['bytes']; exit;
 }
 
-function photo_fetch_image(string $url): array {
+function photo_fetch_image(string $url, int $timeout = 20): array {
     if (!photo_public_url($url)) throw new ApiError('Некорректный адрес фото',422);
     if (!function_exists('curl_init')) throw new ApiError('На сервере требуется PHP cURL', 503);
     $host = (string)parse_url($url, PHP_URL_HOST);
@@ -95,7 +96,7 @@ function photo_fetch_image(string $url): array {
         throw new ApiError('Адрес изображения недоступен для загрузки', 422);
     }
     $bytes = ''; $tooLarge = false; $curl = curl_init($url);
-    curl_setopt_array($curl, [CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20,
+    curl_setopt_array($curl, [CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $timeout,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_PROXY => '',
         CURLOPT_RESOLVE => [$host . ':443:' . $addresses[0]],
         CURLOPT_USERAGENT => '777qurylys product photo importer',
