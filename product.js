@@ -33,7 +33,7 @@
     if (value && typeof value === "object") return Object.entries(value);
     return defaultSpecs[category] || [["Наличие", "Уточняйте у менеджера"]];
   }
-  const siteUrl = "https://kurylys-hypermarket.pages.dev";
+  const siteUrl = "https://777qurylys.kz";
   const setSeoValue = (selector, value) => {
     const element = document.head.querySelector(selector);
     if (element) element.setAttribute("content", value);

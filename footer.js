@@ -17,9 +17,9 @@
       </div>
       <div>
         <b>Связаться</b>
-        <a href="tel:+77758244380">+7 775 824 43 80</a>
-        <a href="mailto:info@777.kz">info@777.kz</a>
-        <span>г. Атырау, ул. Гинаят Абдрахманов, 85в</span>
+        <a href="tel:+77020595886">+7 702 059 58 86</a>
+        <a href="mailto:sales@777qurylys.kz">sales@777qurylys.kz</a>
+        <span>г. Атырау, пр. Султана Бейбарыса, 7г</span>
       </div>
     </div>
     <div class="container footer__bottom">

@@ -241,9 +241,9 @@
 
   let products = JSON.parse(localStorage.getItem("kurylys_products") || "null") || seedProducts;
   let settings = JSON.parse(localStorage.getItem("kurylys_settings") || "null") || {
-    phone: "+7 775 824 43 80",
-    email: "info@777.kz",
-    address: "г. Атырау, ул. Гинаят Абдрахманов, 85в",
+    phone: "+7 702 059 58 86",
+    email: "sales@777qurylys.kz",
+    address: "г. Атырау, пр. Султана Бейбарыса, 7г",
     heroSlides: cloneHeroSlides(defaultHeroSlides)
   };
   let categories = JSON.parse(localStorage.getItem("kurylys_categories") || "null") || cloneCategories(defaultCategories);
@@ -906,7 +906,7 @@
     sheet.id = "requestPdfPrint";
     sheet.className = "request-pdf";
     sheet.setAttribute("aria-hidden", "true");
-    sheet.innerHTML = '<header class="request-pdf__header"><div class="request-pdf__brand"><img class="request-pdf__logo" src="assets/main-logo.svg" alt="777"><div class="request-pdf__brand-copy">Строительный<br>гипермаркет<span>с 2011 года</span></div></div><div class="request-pdf__number">Заявка № ' + requestId + '</div></header><p class="request-pdf__eyebrow">Заявка клиента</p><h1 class="request-pdf__title">Материалы и позиции для расчёта</h1><section class="request-pdf__contacts">' + contacts + '</section><section><h2>Позиции</h2><table><thead><tr><th>№</th><th>Наименование</th><th>Кол-во</th></tr></thead><tbody>' + rows + '</tbody></table><div class="request-pdf__summary">Позиций: ' + products.length + ' · Всего единиц: ' + totalQuantity + '</div></section><section><h2>Описание задачи</h2><div class="request-pdf__description">' + escapeHtml(request.description || "Без описания") + '</div></section>' + documentList + '<div class="request-pdf__signatures"><div>Менеджер</div><div>Клиент</div></div><footer class="request-pdf__footer"><span>777 — строительный гипермаркет</span><span>+7 775 824 43 80 · info@777.kz</span></footer>';
+    sheet.innerHTML = '<header class="request-pdf__header"><div class="request-pdf__brand"><img class="request-pdf__logo" src="assets/main-logo.svg" alt="777"><div class="request-pdf__brand-copy">Строительный<br>гипермаркет<span>с 2011 года</span></div></div><div class="request-pdf__number">Заявка № ' + requestId + '</div></header><p class="request-pdf__eyebrow">Заявка клиента</p><h1 class="request-pdf__title">Материалы и позиции для расчёта</h1><section class="request-pdf__contacts">' + contacts + '</section><section><h2>Позиции</h2><table><thead><tr><th>№</th><th>Наименование</th><th>Кол-во</th></tr></thead><tbody>' + rows + '</tbody></table><div class="request-pdf__summary">Позиций: ' + products.length + ' · Всего единиц: ' + totalQuantity + '</div></section><section><h2>Описание задачи</h2><div class="request-pdf__description">' + escapeHtml(request.description || "Без описания") + '</div></section>' + documentList + '<div class="request-pdf__signatures"><div>Менеджер</div><div>Клиент</div></div><footer class="request-pdf__footer"><span>777 — строительный гипермаркет</span><span>+7 702 059 58 86 · sales@777qurylys.kz</span></footer>';
 
     document.body.append(printStyles, sheet);
     const cleanup = () => {

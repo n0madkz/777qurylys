@@ -1,4 +1,4 @@
-const SITE_URL = "https://kurylys-hypermarket.pages.dev";
+const SITE_URL = "https://777qurylys.kz";
 
 const escapeXml = value => String(value).replace(/[<>&'\"]/g, char => ({
   "<": "&lt;",

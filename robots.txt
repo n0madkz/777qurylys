@@ -5,4 +5,4 @@ Disallow: /admin-login.html
 Disallow: /cart.html
 Disallow: /request.html
 
-Sitemap: https://kurylys-hypermarket.pages.dev/sitemap.xml
+Sitemap: https://777qurylys.kz/sitemap.xml
