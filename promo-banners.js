@@ -1,7 +1,7 @@
 (() => {
   const safeLink=value=>typeof value==='string' && /^(https:\/\/|\/?[a-z0-9])/i.test(value) && !value.startsWith('//') ? value : 'catalog.html';
   const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
-  const icons={prev:icon('m15 5-7 7 7 7'),next:icon('m9 5 7 7-7 7'),pause:icon('M9 6v12M15 6v12'),play:icon('M8 5.5v13l10.5-6.5z')};
+  const icons={prev:icon('m15 5-7 7 7 7'),next:icon('m9 5 7 7-7 7')};
   const themes=['orange','dark','yellow','light'];
   function carousel(root,slides,settings){
     if(!slides.length){root.hidden=true;return;}
@@ -29,25 +29,31 @@
     });
     const controls=document.createElement('div');controls.className='promo-controls';controls.hidden=slides.length<2;
     function button(label,name){const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);b.innerHTML=icons[name];controls.append(b);return b;}
-    const pause=button('Остановить перелистывание','pause');pause.className='promo-pause';const prev=button('Предыдущий баннер','prev');const counter=document.createElement('span');controls.append(counter);
+    const prev=button('Предыдущий баннер','prev');const counter=document.createElement('span');controls.append(counter);
     const next=button('Следующий баннер','next');
     root.append(viewport,controls);
-    // On wide screens the next main slide peeks in from the right edge.
-    const wide=matchMedia('(min-width:761px)');const peeks=root.dataset.promo==='main'&&slides.length>1;root.classList.toggle('promo-banner--peek',peeks);
-    function place(){const step=peeks&&wide.matches?88:100;track.style.transform='translateX(-'+Math.min(index*step,slides.length*step-100)+'%)';}
-    let index=0,timer=null,paused=false,hover=false,focused=false,touchX=null;
+    // A copy of the first slide after the last one keeps the movement going forward.
+    if(slides.length>1){const copy=panels[0].cloneNode(true);copy.inert=true;copy.setAttribute('aria-hidden','true');for(const image of copy.querySelectorAll('img')){image.loading='eager';image.addEventListener('load',()=>copy.querySelector('.promo-photo')?.classList.toggle('promo-photo--object',slides[0].image==='assets/banner-paint.webp'||image.naturalWidth<image.naturalHeight*1.25));}track.append(copy);}
+    let index=0,timer=null,rewind=null,touchX=null;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
+    function place(position,animate){track.style.transition=animate?'':'none';track.style.transform='translateX(-'+position*100+'%)';if(!animate)void track.offsetWidth;}
     function stop(){clearInterval(timer);timer=null;}
-    function start(){stop();if(slides.length>1 && settings.autoplay && !paused && !hover && !focused && !document.hidden && !motion.matches)timer=setInterval(()=>show(index+1),settings.interval*1000);}
-    function show(value){index=(value+slides.length)%slides.length;place();counter.textContent=(index+1)+'/'+slides.length;panels.forEach((panel,i)=>{panel.inert=i!==index;panel.setAttribute('aria-hidden',String(i!==index));});}
+    // Pointer and focus do not pause it; only a hidden tab or reduced motion does.
+    function start(){stop();if(slides.length>1 && settings.autoplay && !document.hidden && !motion.matches)timer=setInterval(()=>{if(!viewport.querySelector(':focus-visible'))show(index+1);},settings.interval*1000);}
+    function show(value,animate=true){
+      if(rewind){clearTimeout(rewind);rewind=null;place(0,false);}
+      const last=slides.length;
+      if(value<0){place(last,false);value=last-1;}
+      const wraps=value>=last;index=wraps?0:value;place(wraps?last:index,animate);
+      if(wraps)rewind=setTimeout(()=>{rewind=null;place(0,false);},700);
+      counter.textContent=(index+1)+'/'+last;panels.forEach((panel,i)=>{panel.inert=i!==index;panel.setAttribute('aria-hidden',String(i!==index));});
+    }
     prev.onclick=()=>{show(index-1);start();};next.onclick=()=>{show(index+1);start();};
-    pause.onclick=()=>{paused=!paused;pause.innerHTML=paused?icons.play:icons.pause;pause.setAttribute('aria-label',paused?'Продолжить перелистывание':'Остановить перелистывание');pause.setAttribute('aria-pressed',String(paused));start();};
-    root.addEventListener('mouseenter',()=>{hover=true;stop();});root.addEventListener('mouseleave',()=>{hover=false;start();});
-    root.addEventListener('focusin',()=>{focused=true;stop();});root.addEventListener('focusout',e=>{focused=root.contains(e.relatedTarget);start();});
     viewport.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX;stop();},{passive:true});
     viewport.addEventListener('touchend',e=>{if(touchX!==null){const delta=e.changedTouches[0].clientX-touchX;if(Math.abs(delta)>40)show(index+(delta<0?1:-1));}touchX=null;start();},{passive:true});
-    document.addEventListener('visibilitychange',start);motion.addEventListener('change',start);wide.addEventListener('change',place);
-    show(0);start();
+    viewport.addEventListener('touchcancel',()=>{touchX=null;start();},{passive:true});
+    document.addEventListener('visibilitychange',start);motion.addEventListener('change',start);
+    show(0,false);start();
   }
   const roots=[...document.querySelectorAll('[data-promo]')];
   if(roots.length)fetch('/api/banners',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
