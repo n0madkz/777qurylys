@@ -2,11 +2,11 @@
 declare(strict_types=1);
 function promo_defaults(): array {
     return ['version'=>0,'interval'=>6,'autoplay'=>true,'top'=>[
-        ['id'=>'top-catalog','href'=>'catalog.html','image'=>'assets/product-drill.jpg','alt'=>'Инструменты','active'=>true,'imageOnly'=>true],
-        ['id'=>'top-request','href'=>'cart.html','image'=>'assets/main-logo.svg','alt'=>'777','active'=>true,'imageOnly'=>true]
+        ['id'=>'top-request','title'=>'Соберём заказ по вашей смете','text'=>'Пришлите список материалов, менеджер подготовит расчёт','button'=>'Отправить список','theme'=>'yellow','href'=>'request.html','image'=>'assets/building-materials-hero.webp','alt'=>'','active'=>true,'imageOnly'=>false],
+        ['id'=>'top-paint','title'=>'Краски и эмали','text'=>'Для металла, дерева и стен','button'=>'Смотреть краски','theme'=>'dark','href'=>'catalog.html?category=shop-paint','image'=>'assets/banner-paint.webp','alt'=>'','active'=>true,'imageOnly'=>false]
     ],'main'=>[
-        ['id'=>'main-store','href'=>'catalog.html','image'=>'assets/building-materials-hero.png','alt'=>'Строительный гипермаркет 777','active'=>true,'imageOnly'=>true],
-        ['id'=>'main-tools','href'=>'catalog.html?category=shop-power','image'=>'assets/product-drill.jpg','alt'=>'Электроинструмент','active'=>true,'imageOnly'=>true]
+        ['id'=>'main-store','title'=>'Всё для стройки в одном месте','text'=>'Материалы, инструмент и крепёж в Атырау','button'=>'Открыть каталог','theme'=>'orange','href'=>'catalog.html','image'=>'assets/building-materials-hero.webp','alt'=>'','active'=>true,'imageOnly'=>false],
+        ['id'=>'main-tools','title'=>'Инструмент для ремонта','text'=>'Для дома и работы на объекте','button'=>'Выбрать инструмент','theme'=>'dark','href'=>'catalog.html?category=shop-power','image'=>'assets/product-drill.jpg','alt'=>'','active'=>true,'imageOnly'=>false]
     ]];
 }
 function promo_path(): string { return config_value('BANNERS_DATA_PATH') ?: dirname(__DIR__,2).'/.777-banners.json'; }
@@ -30,12 +30,13 @@ function promo_validate(array $input): array {
             if($image!=='' && (str_starts_with($image,'data:') || (!preg_match('#^(https://|assets/)#',$image)&&!storage_path_valid($image))))throw new ApiError('Загрузите изображение баннера или укажите HTTPS-ссылку',400);
             $href=text_value($slide['href']??'',1000);if(!promo_link($href))throw new ApiError('Ссылка должна вести на страницу сайта или начинаться с https://',400);
             if($image==='' && bool_value($slide['active']??true,true))throw new ApiError('Загрузите изображение для каждого включённого слайда',400);
-            $result[$slot][]=['id'=>text_value($slide['id']??bin2hex(random_bytes(6)),80),'image'=>$image,'alt'=>text_value($slide['alt']??'',300),'href'=>$href,'active'=>bool_value($slide['active']??true,true),'imageOnly'=>true];
+            $title=text_value($slide['title']??'',80);$theme=(string)($slide['theme']??'');
+            $result[$slot][]=['id'=>text_value($slide['id']??bin2hex(random_bytes(6)),80),'image'=>$image,'alt'=>text_value($slide['alt']??'',300),'href'=>$href,'active'=>bool_value($slide['active']??true,true),'imageOnly'=>$title==='','title'=>$title,'text'=>text_value($slide['text']??'',160),'button'=>text_value($slide['button']??'',40),'theme'=>in_array($theme,['orange','dark','yellow','light'],true)?$theme:'orange'];
         }
     }return $result;
 }
 function promo_client(array $data,bool $public=true): array {
-    foreach(['top','main'] as $slot){if($public)$data[$slot]=array_values(array_filter($data[$slot],fn($s)=>$s['active']));foreach($data[$slot] as &$slide)$slide['image']=storage_source($slide['image'],'hero-images');unset($slide);}return $data;
+    foreach(['top','main'] as $slot){if($public)$data[$slot]=array_values(array_filter($data[$slot],fn($s)=>$s['active']));foreach($data[$slot] as &$slide){$source=$slide['image']==='assets/building-materials-hero.png'?'assets/building-materials-hero.webp':$slide['image'];$slide['image']=storage_source($source,'hero-images');}unset($slide);}return $data;
 }
 function promo_admin(string $method): array {
     admin_required();if($method==='GET')return ['banners'=>promo_client(promo_read(),false)];

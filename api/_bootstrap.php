@@ -133,6 +133,7 @@ function supabase_json(string $method, string $path, mixed $payload = null, arra
         $message = is_array($error) ? (string)($error['message'] ?? $error['error'] ?? $error['hint'] ?? '') : '';
         throw new ApiError($message !== '' ? $message : 'Ошибка обращения к Supabase', $response['status']);
     }
+    if (in_array(strtoupper($method),['POST','PUT','PATCH','DELETE'],true) && preg_match('#^rest/v1/(?:products|site_settings)(?:\?|$)#',$path) && function_exists('invalidate_public_catalog')) invalidate_public_catalog();
     if ($response['body'] === '') return [];
     $decoded = json_decode($response['body'], true);
     return json_last_error() === JSON_ERROR_NONE ? $decoded : [];

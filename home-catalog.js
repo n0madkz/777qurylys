@@ -12,6 +12,7 @@
   const labels = { ru: "позиций", kz: "позиция", en: "items" };
   let catalogCategories = [];
   let catalogState = "loading";
+  let fullCatalogLoaded=false, fullCatalogPromise=null;
   const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>'"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const nameFor = (product, locale) => {
     if (typeof product.name === "string" && product.name.trim()) return product.name;
@@ -24,7 +25,7 @@
     "https://media.siniat.de/pi57691/preview/471426647/siniat-cd-profil": "assets/product-profile.jpg",
     "https://mobileimages.lowes.com/productimages/63528a1b-80c9-4744-96fc-8c8a5a5e2e5a/73851761.jpeg?size=xl": "assets/product-drill.jpg"
   };
-  const imageFor = product => product.thumbnail || localProductImages[product.image] || product.image || fallbackImages[product.id] || "assets/building-materials-hero.png";
+  const imageFor = product => product.thumbnail || localProductImages[product.image] || product.image || fallbackImages[product.id] || "assets/building-materials-hero.webp";
   const productUrl = product => "product.html?id=" + encodeURIComponent(product.id);
   const isProductActive = product => product && product.active !== false;
 
@@ -44,7 +45,8 @@
   }
 
   function categoryMatches(product, categoryId) {
-    return categoryId === "all" || categoryIds(categoryId).has(product.cat);
+    const aliases={materials:['shop-materials'],tools:['shop-power','shop-hand','shop-accessories'],finishing:['shop-materials','shop-paint','shop-chemicals'],plumbing:['shop-plumbing']};
+    return categoryId === "all" || [categoryId,...(aliases[categoryId]||[])].some(id=>categoryIds(id).has(product.cat));
   }
 
   function updateCounts() {
@@ -69,7 +71,7 @@
     return '<article class="product-card" data-category="' + escapeHtml(product.cat || "materials") + '">' +
       '<div class="product-media has-photo">' +
       '<a class="product-media__link" href="' + url + '" aria-label="Открыть товар: ' + escapeHtml(name) + '">' +
-      '<img src="' + escapeHtml(image) + '" alt="' + escapeHtml(name) + '" width="640" height="480" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'assets/building-materials-hero.png\'"></a>' +
+      '<img src="' + escapeHtml(image) + '" alt="' + escapeHtml(name) + '" width="640" height="480" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'assets/building-materials-hero.webp\'"></a>' +
       badge +
       '<button class="product-card__add" data-add="' + escapeHtml(product.id) + '" aria-label="Добавить в корзину" title="Добавить в корзину"></button>' +
       "</div>" +
@@ -93,6 +95,7 @@
     }
     const locale = typeof lang === "string" ? lang : "ru";
     const query = (search && search.value ? search.value : "").trim().toLowerCase();
+    if((query||activeFilter!=='all')&&!fullCatalogLoaded){loadFullCatalog();return;}
     const matched = products.filter(product => isProductActive(product) && categoryMatches(product, activeFilter) && (nameFor(product, locale) + " " + brandFor(product)).toLowerCase().includes(query));
     const shown = matched.slice(0, 8);
     grid.innerHTML = shown.map(product => productCard(product, locale)).join("") || '<div class="empty-state" style="grid-column:1/-1"><b>Ничего не найдено</b><p>Попробуйте изменить запрос.</p></div>';
@@ -151,23 +154,26 @@
     homeSearch.addEventListener("input", renderSearchSuggestions);
   }
   renderHomeProducts();
-  Promise.all([
-    fetch("/api/products", { cache: "no-store" }),
-    fetch("/api/categories", { cache: "no-store" })
-  ])
-    .then(async responses => {
-      if (!responses.every(response => response.ok)) throw new Error("Catalogue is unavailable");
-      return Promise.all(responses.map(response => response.json()));
-    })
-    .then(([productsData, categoriesData]) => {
-      if (!Array.isArray(productsData && productsData.products) || !Array.isArray(categoriesData && categoriesData.categories)) throw new Error("Invalid catalogue response");
-      products.splice(0, products.length, ...productsData.products.filter(isProductActive));
-      catalogCategories = categoriesData.categories;
-      catalogState = "ready";
-      renderHomeProducts();
-    })
-    .catch(() => {
-      catalogState = "error";
-      renderHomeProducts();
-    });
+  function acceptProducts(value){
+    products.splice(0,products.length,...value.filter(isProductActive));catalogState='ready';renderHomeProducts();
+    document.dispatchEvent(new CustomEvent('kurylys:catalog-ready'));
+  }
+  function loadFullCatalog(){
+    if(fullCatalogPromise)return;
+    catalogState='loading';renderHomeProducts();
+    fullCatalogPromise=fetch('/api/products').then(response=>{if(!response.ok)throw Error();return response.json();}).then(data=>{
+      if(!Array.isArray(data.products))throw Error();fullCatalogLoaded=true;acceptProducts(data.products);
+    }).catch(()=>{fullCatalogPromise=null;catalogState='error';renderHomeProducts();});
+  }
+  function acceptCategories(value){if(!Array.isArray(value))return;catalogCategories=value;if(catalogState==='ready')renderHomeProducts();}
+  const cache=window.StoreCategoryCache;
+  if(cache){acceptCategories(cache.data);cache.ready.then(acceptCategories);cache.subscribe(acceptCategories);}
+  else fetch('/api/categories').then(r=>r.json()).then(data=>acceptCategories(data.categories)).catch(()=>{});
+  const cacheKey='777-home-products-v1';let cached=false;
+  try{const saved=JSON.parse(localStorage.getItem(cacheKey)||'null');if(saved&&Array.isArray(saved.products)&&Date.now()-saved.time<300000){cached=true;acceptProducts(saved.products);}}catch(_){}
+  fetch('/api/home-products').then(response=>{if(!response.ok)throw Error();return response.json();}).then(data=>{
+    if(!Array.isArray(data.products))throw Error();
+    try{localStorage.setItem(cacheKey,JSON.stringify({time:Date.now(),products:data.products}));}catch(_){}
+    if(!fullCatalogLoaded&&!fullCatalogPromise)acceptProducts(data.products);
+  }).catch(()=>{if(!cached&&!fullCatalogLoaded){catalogState='error';renderHomeProducts();}});
 })();

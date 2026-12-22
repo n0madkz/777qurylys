@@ -67,7 +67,7 @@
   };
 
   const brandFor = product => product && (product.brand || product.manufacturer) || "777";
-  const imageFor = product => product && (product.thumbnail || product.image) || "assets/building-materials-hero.png";
+  const imageFor = product => product && (product.thumbnail || product.image) || "assets/building-materials-hero.webp";
   const productUrl = product => "product.html?id=" + encodeURIComponent(product.id);
   const isProductActive = product => product && product.active !== false;
 
@@ -162,7 +162,7 @@
       '<a class="product-media__link" href="' + url + '" aria-label="Открыть товар: ' + escapeHtml(name) + '">' +
       '<img src="' + escapeHtml(imageFor(product)) + '" alt="' + escapeHtml(name) +
       '" width="640" height="480" loading="lazy" decoding="async" fetchpriority="low" ' +
-      'onerror="this.onerror=null;this.src=\'assets/building-materials-hero.png\'"></a>' +
+      'onerror="this.onerror=null;this.src=\'assets/building-materials-hero.webp\'"></a>' +
       badge +
       '<button class="product-card__add" type="button" data-add-cart="' + encodeURIComponent(product.id) +
       '" aria-label="Добавить товар в корзину" title="Добавить в корзину"></button>' +
@@ -271,12 +271,14 @@
 
   async function loadCatalog() {
     try {
-      const response = await fetch("/api/catalog", { cache: "no-store" });
+      const response = await fetch("/api/products");
       if (!response.ok) throw new Error("Каталог временно недоступен");
       const data = await response.json();
-      if (!Array.isArray(data.products) || !Array.isArray(data.categories)) throw new Error("Некорректный ответ каталога");
+      if (!Array.isArray(data.products)) throw new Error("Некорректный ответ каталога");
       products = data.products.filter(isProductActive);
-      categories = data.categories;
+      const cache=window.StoreCategoryCache;
+      if(cache){categories=cache.data||await cache.ready||[];cache.subscribe(value=>{categories=value;draw();});}
+      else {const response=await fetch('/api/categories');const data=await response.json();categories=data.categories||[];}
       catalogState = "ready";
     } catch (error) {
       console.warn(error);

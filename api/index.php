@@ -11,6 +11,7 @@ require_once __DIR__ . '/telegram.php';
 require_once __DIR__ . '/verified-photo.php';
 require_once __DIR__ . '/bulk-photos.php';
 require_once __DIR__ . '/promo-banners.php';
+require_once __DIR__ . '/public-catalog.php';
 
 function category_row(array $value): array {
     return [
@@ -117,6 +118,7 @@ function get_categories(bool $publicOnly = false): array {
 }
 
 function get_products(bool $publicOnly = false): array {
+  if($publicOnly)return public_catalog_cached('products',fn()=>public_products_read());
   $query = '?select=*&order=sort_order.asc,created_at.desc,id.asc';
   if ($publicOnly) $query .= '&is_active=eq.true';
   $rows = [];
@@ -495,7 +497,8 @@ try {
     if ($route === 'banners') { require_method('GET'); send_json(['banners'=>promo_client(promo_read())]); }
     if ($route === 'admin/banners') send_json(promo_admin($method));
     if ($route === 'catalog') { require_method('GET'); send_json(['products' => get_products(true), 'settings' => get_settings(), 'categories' => get_categories(true)]); }
-    if ($route === 'settings') { require_method('GET'); send_json(['settings' => get_settings()]); }
+    if ($route === 'settings') { require_method('GET'); send_json(['settings' => public_catalog_cached('settings',fn()=>get_settings())]); }
+    if ($route === 'home-products') { require_method('GET'); send_json(['products'=>public_catalog_cached('home',fn()=>public_products_read(16))]); }
     if ($route === 'products') { require_method('GET'); send_json(['products' => get_products(true)]); }
     if ($route === 'categories') { require_method('GET'); send_json(['categories' => get_categories(true)]); }
     if ($route === 'product') { require_method('GET'); send_json(['product' => get_product_by_id((string)($_GET['id'] ?? ''), true)]); }

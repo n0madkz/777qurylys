@@ -1,6 +1,6 @@
 /* Shared cart drawer for the home page. */
 (() => {
-  const fallbackImage = "assets/building-materials-hero.png";
+  const fallbackImage = "assets/building-materials-hero.webp";
   const copy = {
     ru: {
       cart: "\u041c\u043e\u044f \u043a\u043e\u0440\u0437\u0438\u043d\u0430", yourCart: "\u0412\u0430\u0448\u0430 \u043a\u043e\u0440\u0437\u0438\u043d\u0430", quantity: "\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e", added: "\u0422\u043e\u0432\u0430\u0440 \u0434\u043e\u0431\u0430\u0432\u043b\u0435\u043d \u0432 \u043a\u043e\u0440\u0437\u0438\u043d\u0443.", increase: "\u0423\u0432\u0435\u043b\u0438\u0447\u0438\u0442\u044c \u043a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e", decrease: "\u0423\u043c\u0435\u043d\u044c\u0448\u0438\u0442\u044c \u043a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e", remove: "\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0442\u043e\u0432\u0430\u0440" },
@@ -64,7 +64,7 @@
     }
 
     box.innerHTML = entries.map(entry => {
-      const product = findProduct(entry.id);
+      const product = findProduct(entry.id) || entry.snapshot;
       const id = encodeURIComponent(entry.id);
       const name = productName(product);
       const brand = productBrand(product);
@@ -109,12 +109,5 @@
   renderHomeCart();
   if (typeof applyLanguage === "function") applyLanguage();
 
-  fetch("/api/catalog", { cache: "no-store" })
-    .then(response => response.ok ? response.json() : null)
-    .then(data => {
-      if (!Array.isArray(data?.products) || !Array.isArray(productsList())) return;
-      products.splice(0, products.length, ...data.products);
-      renderHomeCart();
-    })
-    .catch(renderHomeCart);
+  document.addEventListener('kurylys:catalog-ready',renderHomeCart);
 })();

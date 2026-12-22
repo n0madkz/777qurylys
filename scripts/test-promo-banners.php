@@ -22,7 +22,9 @@ try{
     check_promo(promo_read()['version']===0);$data=promo_defaults();$data['version']=4;file_put_contents($path,json_encode($data));check_promo(promo_read()['version']===4);
     $data['main'][0]['alt']='Новый основной баннер';$data['top'][0]['active']=false;
     $saved=promo_save($data)['banners'];check_promo($saved['version']===5);check_promo(promo_read()['main'][0]['alt']==='Новый основной баннер');
-    check_promo($saved['main'][0]['imageOnly']===true);check_promo(!isset($saved['main'][0]['title'],$saved['main'][0]['text'],$saved['main'][0]['button']));
+    check_promo($saved['main'][0]['imageOnly']===false&&$saved['main'][0]['title']!==''&&$saved['main'][0]['theme']==='orange');
+    $plain=promo_defaults();$plain['main'][0]=['image'=>'assets/logo.png','theme'=>'"><script>'];$plain=promo_validate($plain)['main'][0];
+    check_promo($plain['imageOnly']===true&&$plain['title']===''&&$plain['theme']==='orange');
     check_promo(count(promo_client(promo_read())['top'])===1);
     try{promo_save($data);throw new RuntimeException('Stale edit accepted');}catch(ApiError $error){check_promo($error->httpStatus===409);}
 }finally{if(is_file($path))unlink($path);}

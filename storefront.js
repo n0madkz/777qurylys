@@ -44,6 +44,15 @@
     document.addEventListener('click',event=>{if(!menu.contains(event.target)&&!button.contains(event.target))close();});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden){close();button.focus();}});
   }
+  // The magnifier is a real search button; Enter works the same way.
+  function runSearch(search){
+    const input=search?.querySelector('input');const value=input?.value.trim();if(!value)return input?.focus();
+    const results=document.getElementById('catalogGrid');
+    if(results)results.scrollIntoView({block:'center',behavior:'smooth'});
+    else location.href='catalog.html?search='+encodeURIComponent(value);
+  }
+  document.addEventListener('click',event=>{const icon=event.target.closest?.('.site-header .search>span:first-child,.site-header .search>.search__icon');if(icon){event.preventDefault();runSearch(icon.parentElement);}});
+  document.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.defaultPrevented&&event.target.matches?.('.site-header .search input')){event.preventDefault();runSearch(event.target.closest('.search'));}});
   const date = value => new Date(value).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Almaty'});
   function card(post) {
     const article=document.createElement('article');article.className='news-card';
@@ -55,6 +64,7 @@
   const mount=document.getElementById('newsFeed');
   const articleMount=document.getElementById('newsArticle');
   const home=document.getElementById('productGrid');
+  const homeSection=home&&(home.closest('.merch-home')||home.closest('section'));
   async function loadNews(){
     const id=new URLSearchParams(location.search).get('id');
     if(mount&&id){
@@ -88,7 +98,7 @@
     if(home){
       const section=document.createElement('section');section.className='container news-home';
       section.innerHTML='<div class="section-heading"><div><p class="eyebrow">Практика и события</p><h2>Новости и полезные советы</h2></div><a class="text-link" href="news.html">Все публикации →</a></div><div class="news-grid"></div>';
-      home.closest('section').insertAdjacentElement('afterend',section);target=section.querySelector('.news-grid');
+      homeSection.insertAdjacentElement('afterend',section);target=section.querySelector('.news-grid');
     }
     target.textContent='Загружаем публикации…';
     try {

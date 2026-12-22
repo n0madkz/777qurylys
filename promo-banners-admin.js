@@ -2,7 +2,7 @@
   const panel=document.querySelector('[data-panel="settings"]');if(!panel)return;
   const form=document.createElement('form');form.className='admin-form promo-admin';
   const heading=document.createElement('h2');heading.textContent='Верхний и главный баннеры';
-  const hint=document.createElement('p');hint.className='promo-admin-hint';hint.textContent='Загружайте готовые баннеры с текстом внутри картинки. Верхний: 1600 × 200 px (8:1). Главный: 1440 × 600 px (12:5). До 8 слайдов каждого формата. Изображения показываются целиком. Можно задать ссылку для перехода по нажатию. Изменения появятся на сайте после сохранения.';
+  const hint=document.createElement('p');hint.className='promo-admin-hint';hint.textContent='Заполните заголовок, и сайт сам соберёт баннер: текст и кнопка слева, фото справа. Если у вас готовая картинка с текстом внутри, оставьте заголовок пустым, и она покажется целиком (верхний баннер 1600 × 200 px, главный 1440 × 600 px). До 8 слайдов в каждом баннере. Изменения появятся на сайте после сохранения.';
   const options=document.createElement('div');options.className='promo-admin-options';
   const autoplay=document.createElement('input');autoplay.type='checkbox';const autoLabel=document.createElement('label');autoLabel.append(autoplay,' Автоматическое перелистывание');
   const interval=document.createElement('input');interval.type='number';interval.min=4;interval.max=30;const intervalLabel=document.createElement('label');intervalLabel.append('Интервал, секунд: ',interval);options.append(autoLabel,intervalLabel);
@@ -36,6 +36,8 @@
           input.addEventListener('input',()=>{slide[key]=type==='checkbox'?input.checked:input.value;if(key==='image')preview.src=input.value;});row.append(input);card.append(row);return input;
         }
         field('active','Показывать на сайте','checkbox');
+        field('title','Заголовок (до 80 символов)').maxLength=80;field('text','Текст под заголовком').maxLength=160;field('button','Надпись на кнопке').maxLength=40;
+        const themeRow=document.createElement('label');themeRow.textContent='Цвет баннера';const theme=document.createElement('select');for(const [value,name] of [['orange','Оранжевый'],['dark','Тёмный'],['yellow','Жёлтый'],['light','Светлый']])theme.add(new Option(name,value));theme.value=slide.theme||'orange';theme.onchange=()=>{slide.theme=theme.value;};themeRow.append(theme);card.append(themeRow);
         const imageInput=field('image','Адрес изображения');
         const uploadLabel=document.createElement('label');uploadLabel.textContent='Или загрузить изображение';const upload=document.createElement('input');upload.type='file';upload.accept='image/jpeg,image/png,image/webp';uploadLabel.append(upload);card.append(uploadLabel);
         upload.onchange=async()=>{if(!upload.files[0])return;uploads++;save.disabled=true;upload.disabled=true;try{message('Загружаем изображение…');const image=await compress(upload.files[0]);const result=await request({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'upload',image})});slide.image=result.image;imageInput.value=result.image;preview.src=result.image;message('Фото загружено. Нажмите «Сохранить баннеры».');}catch(error){message(error.message,true);}finally{uploads--;save.disabled=uploads>0;upload.disabled=false;}};
@@ -45,7 +47,7 @@
         card.append(actions);column.append(card);
       });
       const add=document.createElement('button');add.type='button';add.className='button button--outline';add.textContent='Добавить слайд';add.disabled=data[slot].length>=8;
-      add.onclick=()=>{if(uploads)return;data[slot].push({id:'slide-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),image:'',alt:'',href:'catalog.html',active:true,imageOnly:true});render();};column.append(add);slots.append(column);
+      add.onclick=()=>{if(uploads)return;data[slot].push({id:'slide-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),title:'',text:'',button:'Подробнее',theme:'orange',image:'',alt:'',href:'catalog.html',active:true});render();};column.append(add);slots.append(column);
     }
   }
   autoplay.onchange=()=>{if(data)data.autoplay=autoplay.checked;};interval.oninput=()=>{if(data)data.interval=Number(interval.value);};

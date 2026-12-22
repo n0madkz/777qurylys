@@ -22,7 +22,7 @@
     "https://media.siniat.de/pi57691/preview/471426647/siniat-cd-profil": "assets/product-profile.jpg",
     "https://mobileimages.lowes.com/productimages/63528a1b-80c9-4744-96fc-8c8a5a5e2e5a/73851761.jpeg?size=xl": "assets/product-drill.jpg"
   };
-  const productImage = product => localProductImages[product.image] || product.image || "assets/building-materials-hero.png";
+  const productImage = product => localProductImages[product.image] || product.image || "assets/building-materials-hero.webp";
   const isProductActive = product => product && product.active !== false;
   const normalizeQuantity = value => {
     const quantity = Math.floor(Number(value));
@@ -94,7 +94,7 @@
     mount.innerHTML =
       '<a class="product-back has-inline-icon" href="catalog.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Вернуться в каталог</span></a>' +
       '<article class="product-detail">' +
-      '<div class="product-detail__left"><div class="product-detail__media"><img src="' + escapeHtml(productImage(product)) + '" alt="' + escapeHtml(name) + '" width="900" height="700" decoding="async" onerror="this.onerror=null;this.src=\'assets/building-materials-hero.png\'"></div><aside class="product-detail__support"><strong>Нужен расчёт?</strong><p>Добавьте товар в корзину и опишите задачу — менеджер поможет подобрать количество и сопутствующие материалы.</p><a href="cart.html">Открыть корзину <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg></a></aside></div>' +
+      '<div class="product-detail__left"><div class="product-detail__media"><img src="' + escapeHtml(productImage(product)) + '" alt="' + escapeHtml(name) + '" width="900" height="700" decoding="async" onerror="this.onerror=null;this.src=\'assets/building-materials-hero.webp\'"></div><aside class="product-detail__support"><strong>Нужен расчёт?</strong><p>Добавьте товар в корзину и опишите задачу — менеджер поможет подобрать количество и сопутствующие материалы.</p><a href="cart.html">Открыть корзину <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg></a></aside></div>' +
       '<div class="product-detail__content"><p class="eyebrow"><span class="eyebrow__line"></span>' + escapeHtml(categoryNames[product.cat] || "Товар") + '</p>' +
       '<p class="product-detail__brand">' + escapeHtml(product.brand || product.manufacturer || "777 Құрылыс") + '</p>' +
       '<h1>' + escapeHtml(name) + '</h1><p class="product-detail__description">' + escapeHtml(productDescription(product)) + '</p>' + (window.ProductStock?.markup(product)||'') +
