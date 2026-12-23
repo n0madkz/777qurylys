@@ -5,9 +5,9 @@
   const status=document.createElement('p');status.setAttribute('role','status');
   const info=document.createElement('p');info.textContent='Фото и характеристики ищутся в интернете по названию товара. Размер, цвет, фасовка и артикул должны совпасть, иначе товар пропускается. Заполненные вами фото и характеристики не меняются. Оставьте админку открытой.';
   box.append(title,info,status);panel.append(box);
-  const key='777-bulk-photos-offset-v5-specs';
+  const key='777-bulk-photos-offset-v6-match';
   // The position survives closing the tab.
-  let offset=Number(localStorage.getItem(key)||sessionStorage.getItem(key))||0, failures=0, failedRow=0;
+  let offset=Number(localStorage.getItem(key))||0, failures=0, failedRow=0;
   let photosSaved=0, specsSaved=0, photosSkipped=0;
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   // Repeats a failed step three times, then reports why it failed.

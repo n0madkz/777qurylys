@@ -14,11 +14,44 @@ function specs_numbers(string $text): array {
     return array_values(array_unique(array_map(fn($value)=>(string)(float)str_replace(',','.',$value),$matches[0])));
 }
 
+/** The name as shops write it: without our stock codes and carton quantities. */
+function specs_search_name(string $name): string {
+    $clean=preg_replace([
+        '~\(?\s*\d+\s*/\s*\d+\s*ш(?:т\.?)?(?!\pL)(?:\s*/?\s*(?:уп|кор)\pL*\.?)?\s*\)?~iu',
+        '~\(?\s*\d+\s*(?:шт\.?\s*(?:/|в)\s*(?:уп|кор)\pL*|ш/к)\.?\s*\)?~iu',
+        '~(?<=ivt)\s+\d{4,5}\s*$~iu',
+    ],' ',$name)??$name;
+    // "2289 Алмазный диск TDCB-150": the leading number exists only in our stock list.
+    $short=preg_replace('~^\s*\d{3,6}\s+(?=\pL)~u','',$clean)??$clean;
+    if(count(bulk_photo_name_words($short))>=2)$clean=$short;
+    return trim(preg_replace('/\s+/u',' ',$clean)??$clean);
+}
+
+function specs_brand_matches(string $heading,string $brand): bool {
+    $compact=fn($value)=>mb_strtolower(preg_replace('/[^\pL\pN]/u','',$value),'UTF-8');
+    if(str_contains($compact($heading),$compact($brand)))return true;
+    // Ремоколор / RemoColor and other known spellings of the same brand.
+    if(!function_exists('product_brand_from_name'))return false;
+    $known=product_brand_from_name($brand)?:$brand;
+    return product_brand_from_name($heading)===$known;
+}
+
+/** Word forms: "алмазный" and "алмазные", "полотно" and "полотна". */
+function specs_common_words(array $words,array $other): int {
+    $common=0;
+    foreach($words as $word)foreach($other as $candidate){
+        $length=min(mb_strlen($word,'UTF-8'),mb_strlen($candidate,'UTF-8'));$stem=max(4,$length-2);
+        if($word===$candidate || ($length>=5 && abs(mb_strlen($word,'UTF-8')-mb_strlen($candidate,'UTF-8'))<=3 && mb_substr($word,0,$stem,'UTF-8')===mb_substr($candidate,0,$stem,'UTF-8'))){$common++;break;}
+    }
+    return $common;
+}
+
 /** Does this page heading describe exactly the product from the catalogue name? */
 function specs_page_matches(string $heading,string $brand,string $name): bool {
-    $compact=fn($value)=>mb_strtolower(preg_replace('/[^\pL\pN]/u','',$value),'UTF-8');
     if($heading==='')return false;
-    foreach(array_diff(specs_colours($name),specs_colours($heading)) as $missing)return false;
+    $name=specs_search_name($name);
+    $colours=specs_colours($name);
+    if(array_diff($colours,specs_colours($heading)))return false;
     // The same unit with another value means another size or pack.
     $unit=fn($measure)=>preg_replace('/^[\d.]+/','',$measure);$other=bulk_photo_measures($heading);
     foreach(bulk_photo_measures($name) as $measure)
@@ -26,11 +59,17 @@ function specs_page_matches(string $heading,string $brand,string $name): bool {
     // A full manufacturer article such as 01-7-520 identifies the product.
     if(preg_match('/(?<![\d-])\d{1,3}-\d{1,3}-\d{2,4}(?![\d-])/',$name,$article))
         return (bool)preg_match('/(?<![\d-])'.preg_quote($article[0],'/').'(?![\d-])/',$heading);
-    if($brand!=='' && !str_contains($compact($heading),$compact($brand)))return false;
-    if(array_diff(specs_numbers($name),specs_numbers($heading)))return false;
+    if($brand!=='' && !specs_brand_matches($heading,$brand))return false;
     $words=array_values(array_diff(bulk_photo_name_words($name),bulk_photo_name_words($brand)));
+    $common=specs_common_words($words,bulk_photo_name_words($heading));
+    // Within one brand a 5-7 digit article is unique; one shared word guards against coincidences.
+    if($brand!=='' && $common>=1 && preg_match_all('/(?<![\d.,*xх\/-])\d{5,7}(?![\d.,*xх\/-]|\s*(?:мм|мл|шт|г|кг|м|л|k|к)(?!\pL))/iu',$name,$articles))
+        foreach($articles[0] as $article)if(preg_match('/(?<!\d)'.$article.'(?!\d)/',$heading))return true;
+    if(array_diff(specs_numbers($name),specs_numbers($heading)))return false;
+    // The exact model of a known brand needs no word-for-word title.
+    $model=bulk_photo_model(['name'=>$name]);
+    if($brand!=='' && $common>=1 && preg_match('/^[a-z]{2,}[-\/]?[a-z]*\d/i',$model) && preg_match('/(?<![\pL\pN])'.preg_quote($model,'/').'(?![\pL\pN])/iu',str_replace('\\','/',$heading)))return true;
     if(count($words)<2 || ($brand==='' && count($words)<3))return false;
-    $common=count(array_intersect($words,bulk_photo_name_words($heading)));
     return $common>=2 && $common/count($words)>=($brand===''?1:0.6);
 }
 
@@ -118,20 +157,22 @@ function specs_fetch_page(string $url,int $timeout=8): string {
 }
 
 /** Reads pages in order and returns the first one that is certainly this product. */
-function specs_find(array $pages,string $brand,string $name,?callable $fetch=null,?int $deadline=null): ?array {
+function specs_find(array $pages,string $brand,string $name,?callable $fetch=null,?int $deadline=null,?array &$verified=null): ?array {
+    $verified=[];
     $fetch??=specs_fetch_page(...);$deadline=min($deadline??PHP_INT_MAX,time()+18);
     foreach(array_slice(array_values(array_unique($pages)),0,4) as $url){
         if(time()>=$deadline)break;
         // A malformed foreign page must never stop the whole catalogue.
         try{$page=specs_from_html($fetch($url));}catch(Throwable $error){error_log('[777 specs] '.$url.' '.$error->getMessage());continue;}
         $colours=specs_colours($name);
-        if(count($page['specs'])<2)continue;
-        // The visible heading is decisive; the browser title is used without it.
-        if(!specs_page_matches($page['headings'][0]??'',$brand,$name))continue;
+        // Many shops keep the brand or article only in the browser title.
+        if(!specs_page_matches($page['headings'][0]??'',$brand,$name) && !specs_page_matches(implode(' ',$page['headings']),$brand,$name))continue;
         foreach($page['specs'] as $row)
             if($colours && preg_match('/^цвет(?!ов)/iu',$row['label']) && specs_colours($row['value']) && !array_intersect($colours,specs_colours($row['value'])))continue 2;
+        $verified[]=$url;
+        if(count($page['specs'])<2)continue;
         // Shops copy cards between sizes: a size absent from our name is not trusted.
-        $numbers=specs_numbers($name);
+        $numbers=specs_numbers(specs_search_name($name));
         $specs=array_values(array_filter($page['specs'],fn($row)=>!$numbers||!preg_match('/^размер/iu',$row['label'])||!array_diff(specs_numbers($row['value']),$numbers)));
         if(count($specs)>=2)return ['page'=>$url,'specs'=>$specs];
     }

@@ -60,31 +60,35 @@ function bulk_photo_step(int $offset): array {
     $model=bulk_photo_model($row);
     // Too little in the name to recognise the product on any page.
     if ($brand==='' && !bulk_photo_name_matches((string)$row['name'],'',(string)$row['name'])) { $result['reason']='Слишком общее название: недостаточно характеристик для выбора фото';return $result; }
-    $identity=$model!==''?$model:'name:'.hash('sha256',(string)$row['name']);
+    $identity='v2:'.hash('sha256',$model.'|'.(string)$row['name']);
     $metadata=json_value($row['metadata']??[]);
-    if (($metadata['auto_photo_check']['identity']??$metadata['auto_photo_check']['model']??'')===$identity && strtotime($metadata['auto_photo_check']['at']??'1970-01-01')>time()-7*86400) $needPhoto=false;
-    $specsIdentity=hash('sha256',(string)$row['name']);
+    if (($metadata['auto_photo_check']['identity']??'')===$identity && strtotime($metadata['auto_photo_check']['at']??'1970-01-01')>time()-7*86400) $needPhoto=false;
+    $specsIdentity='v2:'.hash('sha256',(string)$row['name']);
     if (($metadata['auto_specs_check']['identity']??'')===$specsIdentity && strtotime($metadata['auto_specs_check']['at']??'1970-01-01')>time()-30*86400) $needSpecs=false;
     if (!$needPhoto && !$needSpecs) { $result['reason']='Уже проверен недавно';return $result; }
-    $picked=null;$specs=null;$found=['results'=>[]];
+    $picked=null;$specs=null;$verified=[];$found=['results'=>[]];$searchName=specs_search_name((string)$row['name']);
     // The page that supplied the photo is tried first and costs no search request.
     if ($needSpecs && !empty($metadata['photo_source']['page'])) $specs=specs_find([(string)$metadata['photo_source']['page']],$brand,(string)$row['name']);
-    if ($needPhoto || !$specs) $found=photo_search((string)$row['name']);
-    if ($needPhoto) foreach($found['results'] as $item) {
-        if (time()>=$deadline) break;
-        $matches=$model!=='' && $brand!==''?bulk_photo_matches($item['title'],$brand,$model):bulk_photo_name_matches($item['title'],$brand,(string)$row['name']);
-        if (!$matches) continue;
-        if ($model!=='' && preg_match('/краск|эмал|грунт|затирк/iu',(string)$row['name']) && !bulk_photo_name_matches($item['title'],$brand,(string)$row['name'])) continue;
-        // Never substitute another pack size, even when the model is identical.
-        if(array_diff(bulk_photo_measures((string)$row['name']),bulk_photo_measures($item['title'])))continue;
+    if ($needPhoto || !$specs) $found=photo_search($searchName);
+    $score=fn($item)=>specs_common_words(bulk_photo_name_words($searchName),bulk_photo_name_words($item['title']))+count(array_intersect(specs_numbers($searchName),specs_numbers($item['title'])));
+    $candidates=$found['results'];usort($candidates,fn($a,$b)=>$score($b)<=>$score($a));
+    if ($needPhoto) foreach($candidates as $item) {
+        if (time()>=$deadline-12) break;
+        if (!specs_page_matches($item['title'],$brand,(string)$row['name'])) continue;
         try { $image=photo_fetch_image($item['url'],10);$picked=$item;break; }
         catch(ApiError $error) { if ($error->httpStatus!==422) throw $error; }
     }
-    if ($needSpecs && !$specs) {
+    if (($needSpecs && !$specs) || ($needPhoto && !$picked)) {
         // Pages whose title already resembles the product go first.
-        $score=fn($item)=>count(array_intersect(bulk_photo_name_words((string)$row['name']),bulk_photo_name_words($item['title'])))+count(array_intersect(specs_numbers((string)$row['name']),specs_numbers($item['title'])));
-        $candidates=$found['results'];usort($candidates,fn($a,$b)=>$score($b)<=>$score($a));
-        $specs=specs_find(array_merge($picked?[$picked['page']]:[],array_column($candidates,'page')),$brand,(string)$row['name'],null,$deadline);
+        $pageSpecs=specs_find(array_merge($picked?[$picked['page']]:[],array_column($candidates,'page')),$brand,(string)$row['name'],null,$deadline,$verified);
+        if ($needSpecs && !$specs) $specs=$pageSpecs;
+        // Search titles are often cut short; the page itself has now confirmed the product.
+        if ($needPhoto && !$picked) foreach($candidates as $item) {
+            if (time()>=$deadline+5) break;
+            if (!in_array($item['page'],$verified,true)) continue;
+            try { $image=photo_fetch_image($item['url'],8);$picked=$item;break; }
+            catch(ApiError $error) { if ($error->httpStatus!==422) throw $error; }
+        }
     }
     // Re-read the row to preserve edits made while the search was running.
     $fresh=supabase_json('GET',rest_path('products','?id=eq.'.rawurlencode((string)$row['id']).'&select=*&limit=1'));
@@ -111,6 +115,7 @@ function bulk_photo_step(int $offset): array {
     $result['photo']=$picked!==null;$result['specs']=$specs?count($specs['specs']):0;
     if ($picked || $specs) $result['status']='saved';
     $result['reason']=implode(', ',array_filter([$needPhoto?($picked?'фото загружено':'точное фото не найдено'):'',$needSpecs?($specs?'характеристик: '.$result['specs']:'точные характеристики не найдены'):'']));
+    if (!$picked && !$specs && $candidates) $result['reason'].='. Ближайшее: «'.text_value($candidates[0]['title'],90).'»';
     // Conditional write prevents a new manually selected image being overwritten.
     supabase_json('PATCH',rest_path('products','?id=eq.'.rawurlencode((string)$row['id']).($picked?'&or=(image_path.is.null,image_path.eq.)':'')),$patch,['Prefer: return=minimal']);
     return $result;
