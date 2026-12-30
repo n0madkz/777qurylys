@@ -31,6 +31,19 @@ function mix_products_by_section(array $products): array {
     }
     return array_merge($mixed,$other);
 }
+/** True only when 1C reported a balance and nothing is left; an unknown balance is not "out of stock". */
+function public_product_sold_out(array $product): bool {
+    $stocks=$product['warehouseStocks']??[];
+    if(!is_array($stocks)||!$stocks)return false;
+    foreach($stocks as $stock)if(!is_numeric($stock['quantity']??null)||(float)$stock['quantity']>0)return false;
+    return true;
+}
+/** Sections alternate among available products first, then among the sold out ones. */
+function order_public_products(array $products): array {
+    $available=[];$soldOut=[];
+    foreach($products as $product){if(public_product_sold_out($product))$soldOut[]=$product;else $available[]=$product;}
+    return array_merge(mix_products_by_section($available),mix_products_by_section($soldOut));
+}
 function public_products_read(): array {
     $select='id,category_id,name,brand,sku,image_path,badge,is_active,metadata';
     $rows=[];$size=500;
@@ -38,5 +51,5 @@ function public_products_read(): array {
         $page=supabase_json('GET',rest_path('products','?select='.$select.'&is_active=eq.true&order=sort_order.asc,created_at.desc,id.asc&limit='.$size.'&offset='.$offset));
         $rows=array_merge($rows,$page);if(count($page)<$size)break;
     }
-    return mix_products_by_section(array_map('public_product_summary',$rows));
+    return order_public_products(array_map('public_product_summary',$rows));
 }

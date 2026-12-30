@@ -20,5 +20,9 @@ try{
     check_public(count($ids)===73&&count(array_unique($ids))===73);
     $paint=array_values(array_filter($ids,fn($id)=>($n=(int)substr($id,5))<40||($n>=60&&$n<70)));$sorted=$paint;natsort($sorted);check_public(array_values($sorted)===$paint);
     check_public(array_slice($ids,-3)===['item-70','item-71','item-72']);check_public(mix_products_by_section([])===[]);
-    echo "PASS: homepage limited to 16 items, sections alternate, compact payload keeps stock, server cache avoids database requests, invalidation works.\n";
+    // Sold out products go last; an unknown balance keeps its place.
+    $item=fn($id,$cat,$stocks)=>['id'=>$id,'cat'=>$cat,'warehouseStocks'=>array_map(fn($q)=>['quantity'=>$q],$stocks)];
+    $ordered=order_public_products([$item('a0','shop-paint-paint',[0]),$item('a1','shop-paint-paint',[5]),$item('a2','shop-paint-paint',[null]),$item('b0','shop-hand-saws',['0']),$item('b1','shop-hand-saws',[0,2]),$item('b2','shop-hand-saws',[]),$item('b3','shop-hand-saws',[-1]),$item('o','shop-other',[3])]);
+    check_public(array_column($ordered,'id')===['a1','b1','a2','b2','o','a0','b0','b3']);
+    echo "PASS: homepage limited to 16 items, sections alternate, sold out items last, compact payload keeps stock, server cache avoids database requests, invalidation works.\n";
 }finally{invalidate_public_catalog();}
