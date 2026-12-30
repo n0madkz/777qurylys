@@ -11,6 +11,7 @@ require_once __DIR__ . '/telegram.php';
 require_once __DIR__ . '/verified-photo.php';
 require_once __DIR__ . '/product-specs.php';
 require_once __DIR__ . '/bulk-photos.php';
+require_once __DIR__ . '/activate-with-photo.php';
 require_once __DIR__ . '/promo-banners.php';
 require_once __DIR__ . '/public-catalog.php';
 
@@ -560,6 +561,7 @@ try {
     }
     if ($route === 'admin/fill-brands') { require_method('POST'); admin_required(); $body=request_json(); send_json(product_fill_brands((int)($body['offset']??0))); }
     if ($route === 'admin/bulk-photos') { require_method('POST'); admin_required(); $body=request_json(); send_json(bulk_photo_step((int)($body['offset']??0))); }
+    if ($route === 'admin/activate-with-photo') { admin_required(); if ($method === 'GET') send_json(['count' => hidden_with_photo_count()]); require_method('POST'); send_json(activate_with_photo_step()); }
     if ($route === 'admin/verified-photo') send_json(apply_verified_photo());
     if ($route === 'admin/telegram') { admin_required(); send_json(telegram_admin($method)); }
     if ($route === 'admin/requests') send_json(admin_requests($method));
