@@ -17,12 +17,26 @@ function public_product_summary(array $row): array {
     $product=product_client($row+['description'=>'','specifications'=>[]]);
     return array_intersect_key($product,array_flip(['id','cat','name','brand','sku','image','thumbnail','badge','active','warehouseStocks','unit','stockUpdatedAt','code','barcode']));
 }
-function public_products_read(int $limit=0): array {
+/** Top-level section of a category: shop-paint-varnish belongs to shop-paint. */
+function public_catalog_section(string $category): string {
+    return preg_match('/^shop-[a-z0-9]+/',$category,$match)?$match[0]:$category;
+}
+/** Takes one product from every section in turn; the order inside a section stays the same. */
+function mix_products_by_section(array $products): array {
+    $sections=[];foreach($products as $product)$sections[public_catalog_section((string)($product['cat']??''))][]=$product;
+    $other=array_merge($sections['shop-other']??[],$sections['']??[]);unset($sections['shop-other'],$sections['']);
+    $mixed=[];
+    for($i=0;$sections;$i++)foreach($sections as $key=>$items){
+        if(isset($items[$i]))$mixed[]=$items[$i];else unset($sections[$key]);
+    }
+    return array_merge($mixed,$other);
+}
+function public_products_read(): array {
     $select='id,category_id,name,brand,sku,image_path,badge,is_active,metadata';
-    $rows=[];$size=$limit?:500;
+    $rows=[];$size=500;
     for($offset=0;;$offset+=$size){
         $page=supabase_json('GET',rest_path('products','?select='.$select.'&is_active=eq.true&order=sort_order.asc,created_at.desc,id.asc&limit='.$size.'&offset='.$offset));
-        $rows=array_merge($rows,$page);if($limit||count($page)<$size)break;
+        $rows=array_merge($rows,$page);if(count($page)<$size)break;
     }
-    return array_map('public_product_summary',$rows);
+    return mix_products_by_section(array_map('public_product_summary',$rows));
 }

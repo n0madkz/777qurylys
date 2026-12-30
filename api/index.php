@@ -500,7 +500,7 @@ try {
     if ($route === 'admin/banners') send_json(promo_admin($method));
     if ($route === 'catalog') { require_method('GET'); send_json(['products' => get_products(true), 'settings' => get_settings(), 'categories' => get_categories(true)]); }
     if ($route === 'settings') { require_method('GET'); send_json(['settings' => public_catalog_cached('settings',fn()=>get_settings())]); }
-    if ($route === 'home-products') { require_method('GET'); send_json(['products'=>public_catalog_cached('home',fn()=>public_products_read(16))]); }
+    if ($route === 'home-products') { require_method('GET'); send_json(['products'=>public_catalog_cached('home',fn()=>array_slice(get_products(true),0,16))]); }
     if ($route === 'products') { require_method('GET'); send_json(['products' => get_products(true)]); }
     if ($route === 'categories') { require_method('GET'); send_json(['categories' => get_categories(true)]); }
     if ($route === 'product') { require_method('GET'); send_json(['product' => get_product_by_id((string)($_GET['id'] ?? ''), true)]); }
